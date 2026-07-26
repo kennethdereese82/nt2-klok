@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>NT2 Uitlegklok – mobiele versie v6.3.3</title>
+<style>
+    :root {
+        --page-padding: 10px;
+        --desktop-gap: clamp(18px, 1.7vw, 30px);
+    }
+
+    * {
+        box-sizing: border-box;
+    }
+
+    html {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        min-height: 100%;
+        background: #ffffff;
+        scrollbar-gutter: stable;
+    }
+
+    body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        min-height: 100%;
+        overflow-x: hidden;
+        overflow-y: auto;
+        background: #ffffff;
+        font-family: Arial, sans-serif;
+    }
+
+    /* Op pc blijft de beschikbare breedte stabiel wanneer een verticale
+       schuifbalk verschijnt of verdwijnt. Daardoor springt de hele lay-out
+       niet een paar pixels heen en weer tijdens het verdraaien. */
+    @media (hover: hover) and (pointer: fine) {
+        html {
+            overflow-y: scroll;
+        }
+    }
+
+    #wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+        min-height: 100dvh;
+        padding: 0 var(--page-padding) max(120px, env(safe-area-inset-bottom));
+        overflow-x: hidden;
+    }
+
+    #top-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+        margin-top: 10px;
+    }
+
+    button {
+        font-size: 18px;
+        padding: 6px 16px;
+        cursor: pointer;
+    }
+
+    /* Vaste, stabiele kolommen op pc. De tekst in de derde kolom kan
+       daardoor niet langer de twee klokken heen en weer duwen. */
+    #container {
+        display: grid;
+        grid-template-columns:
+            minmax(360px, 1.08fr)
+            minmax(340px, 1fr)
+            minmax(360px, 1fr);
+        justify-content: center;
+        align-items: start;
+        gap: var(--desktop-gap);
+        width: 100%;
+        max-width: 1640px;
+        margin-top: 20px;
+    }
+
+    .clock-block {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .digital-block {
+        align-items: flex-start;
+        width: 100%;
+        min-width: 0;
+        margin-top: 130px;
+    }
+
+    canvas {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        background: white;
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: auto;
+    }
+
+    /* De uitlegklok heeft een vast ontwerpvlak van 560 × 520. Op kleinere
+       schermen wordt dat volledige vlak proportioneel verkleind. Zo blijven
+       “kwart voor” en “kwart over” altijd volledig binnen het canvas. */
+    #uitleg {
+        width: 100%;
+        max-width: 560px;
+        aspect-ratio: 14 / 13;
+    }
+
+    #norm {
+        width: 100%;
+        max-width: 520px;
+        aspect-ratio: 1 / 1;
+    }
+
+    #digital {
+        width: 170px;
+        max-width: 100%;
+        padding: 10px;
+        border: 2px solid #999;
+        border-radius: 6px;
+        font-size: 36px;
+        text-align: center;
+    }
+
+    #woordelijk,
+    #woordelijk2,
+    #woordelijk3 {
+        width: 100%;
+        max-width: 520px;
+        min-height: 44px;
+        margin-top: 10px;
+        font: 36px Arial, sans-serif;
+        overflow-wrap: break-word;
+    }
+
+    #minus-info {
+        width: 100%;
+        min-height: 44px;
+        margin-top: 10px;
+        font: 36px Arial, sans-serif;
+        text-align: center;
+    }
+
+    /* Smartphone en smallere vensters: alles staat onder elkaar en kan
+       normaal verticaal worden doorgescrolld. */
+    @media (max-width: 1180px), (hover: none) and (pointer: coarse) {
+        #wrap {
+            padding-left: 6px;
+            padding-right: 6px;
+            padding-bottom: max(140px, env(safe-area-inset-bottom));
+        }
+
+        #top-buttons {
+            gap: 6px;
+            padding: 0 2px;
+        }
+
+        button {
+            font-size: 14px;
+            padding: 4px 8px;
+        }
+
+        #container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 18px;
+            width: 100%;
+            max-width: 100%;
+            margin-top: 12px;
+        }
+
+        .clock-block {
+            width: 100%;
+            max-width: 100%;
+        }
+
+        canvas {
+            border: 1px solid #999;
+            background: #fafafa;
+        }
+
+        #uitleg {
+            width: min(94vw, 420px);
+            max-width: calc(100vw - 12px);
+            aspect-ratio: 14 / 13;
+        }
+
+        #norm {
+            width: min(88vw, 380px);
+            max-width: calc(100vw - 24px);
+            aspect-ratio: 1 / 1;
+        }
+
+        .digital-block {
+            align-items: center;
+            width: min(94vw, 720px);
+            margin-top: 4px;
+        }
+
+        #digital {
+            width: min(70vw, 260px);
+            font-size: 32px;
+        }
+
+        #woordelijk,
+        #woordelijk2,
+        #woordelijk3,
+        #minus-info {
+            width: 100%;
+            max-width: 100%;
+            min-height: 40px;
+            font-size: 30px;
+            line-height: 1.2;
+            text-align: center;
+            overflow-wrap: anywhere;
+        }
+    }
+
+    /* In landscape staan de twee analoge klokken naast elkaar. Hierdoor is
+       veel meer van de toepassing zichtbaar voordat je hoeft te scrollen. */
+    @media (orientation: landscape) and (max-height: 650px) {
+        #wrap {
+            padding-bottom: max(100px, env(safe-area-inset-bottom));
+        }
+
+        #top-buttons {
+            margin-top: 6px;
+        }
+
+        button {
+            font-size: 12px;
+            padding: 3px 6px;
+        }
+
+        #container {
+            display: grid;
+            grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+            align-items: start;
+            gap: 10px;
+            width: 100%;
+            max-width: 960px;
+            margin-top: 8px;
+        }
+
+        #uitleg {
+            width: min(47vw, 62dvh, 360px);
+            max-width: 100%;
+        }
+
+        #norm {
+            width: min(43vw, 58dvh, 340px);
+            max-width: 100%;
+        }
+
+        .digital-block {
+            grid-column: 1 / -1;
+            width: min(94vw, 800px);
+            margin-top: 0;
+        }
+
+        #digital {
+            font-size: 28px;
+        }
+
+        #woordelijk,
+        #woordelijk2,
+        #woordelijk3,
+        #minus-info {
+            font-size: 26px;
+        }
+    }
+</style>
+</head>
+<body>
+<div id="wrap">
+
+<div id="top-buttons">
+    <button onclick="toggleUitleg()">Toon / verberg uitlegklok</button>
+    <button onclick="toggleLine1()">Toon / verberg zin 1</button>
+    <button onclick="toggleLine2()">Toon / verberg zin 2</button>
+    <button onclick="toggleMinus()">Toon / verberg rekentekst</button>
+    <button onclick="toggleColors()">Toon / verberg kleuren</button>
+</div>
+
+<div id="container">
+    <div class="clock-block">
+        <canvas id="uitleg" width="560" height="520"></canvas>
+        <div id="minus-info"></div>
+    </div>
+    <div class="clock-block">
+        <canvas id="norm" width="520" height="520"></canvas>
+    </div>
+    <div class="clock-block digital-block">
+        <input id="digital" value="12:00" maxlength="5">
+        <div id="woordelijk"></div>
+        <div id="woordelijk2"></div>
+        <div id="woordelijk3"></div>
+    </div>
+</div>
+
+</div>
+
+<script>
+// ====== BASISVARIABELEN ======================================================
+let hour = 12, minute = 0;
+let showColors = true;
+let showLine1 = true;
+let showLine2 = true;
+let showMinus = true;
+
+function pad(n){ return n.toString().padStart(2,"0"); }
+
+function updateDigital(){
+    digital.value = pad(hour) + ":" + pad(minute);
+    updateWords();
+    updateMinusInfo();
+}
+
+digital.addEventListener("input", e => {
+    const parts = e.target.value.split(":");
+    if (parts.length !== 2) return;
+    const h = parseInt(parts[0]), m = parseInt(parts[1]);
+    if (isNaN(h) || isNaN(m)) return;
+    if (h < 0 || h > 24 || m < 0 || m > 59) return;
+
+    if (h === 24 && m === 0){
+        hour = 0;
+        minute = 0;
+    } else if (h === 24 && m > 0){
+        return; // ongeldig
+    } else {
+        hour = h;
+        minute = m;
+    }
+    drawAll();
+    updateWords();
+    updateMinusInfo();
+});
+
+function toggleUitleg(){
+    uitleg.style.display = (uitleg.style.display === "none" ? "block" : "none");
+}
+
+function toggleLine1(){
+    showLine1 = !showLine1;
+    document.getElementById("woordelijk").style.display = showLine1 ? "block" : "none";
+    updateWords();
+}
+
+function toggleLine2(){
+    showLine2 = !showLine2;
+    document.getElementById("woordelijk2").style.display = showLine2 ? "block" : "none";
+    document.getElementById("woordelijk3").style.display = showLine2 ? "block" : "none";
+    updateWords();
+}
+
+function toggleMinus(){
+    showMinus = !showMinus;
+    document.getElementById("minus-info").style.display = showMinus ? "block" : "none";
+    updateMinusInfo();
+}
+
+function toggleColors(){
+    showColors = !showColors;
+    drawAll();
+}
+
+// ====== CANVASSEN ============================================================
+const uitleg = document.getElementById("uitleg");
+const norm   = document.getElementById("norm");
+
+/*
+   De interne canvasafmetingen blijven vast (560×520 en 520×520).
+   CSS schaalt de volledige tekening proportioneel. Daardoor veranderen
+   de klokgeometrie en de labelposities niet wanneer het scherm draait of
+   wanneer de browserbalk verschijnt of verdwijnt.
+*/
+
+// ====== HULPFUNCTIES =========================================================
+function pos(angle, r){
+    const rad = (angle - 90) * Math.PI / 180;
+    return [Math.cos(rad) * r, Math.sin(rad) * r];
+}
+
+// perioden:
+// 0–6  = 's nachts
+// 6–12 = 's morgens
+// 12–18= 's middags
+// 18–24= 's avonds
+function getPeriod(h,m){
+    if (h === 0 && m === 0) return "’s nachts"; // middernacht
+    if (h >= 0 && h < 6)   return "’s nachts";
+    if (h >= 6 && h < 12)  return "’s morgens";
+    if (h >= 12 && h < 18) return "’s middags";
+    return "’s avonds";
+}
+
+// getal -> woord (0-59)
+function numberToWords(n){
+    const basic = {
+        0:"nul",1:"een",2:"twee",3:"drie",4:"vier",5:"vijf",
+        6:"zes",7:"zeven",8:"acht",9:"negen",10:"tien",
+        11:"elf",12:"twaalf",13:"dertien",14:"veertien",15:"vijftien",
+        16:"zestien",17:"zeventien",18:"achttien",19:"negentien",
+        20:"twintig",30:"dertig",40:"veertig",50:"vijftig"
+    };
+    if (basic[n]) return basic[n];
+    if (n < 100){
+        const tens = Math.floor(n/10)*10;
+        const rest = n%10;
+        return basic[rest] + "en" + basic[tens];
+    }
+    return String(n);
+}
+
+// uur -> woord (1-12) met "één"
+function hourToWords(h){
+    const map = {
+        1:"één",2:"twee",3:"drie",4:"vier",5:"vijf",6:"zes",
+        7:"zeven",8:"acht",9:"negen",10:"tien",11:"elf",12:"twaalf"
+    };
+    return map[h] || String(h);
+}
+
+// woordelijke regels onder digitale klok
+function updateWords(){
+    const el1 = document.getElementById("woordelijk");
+    const el2 = document.getElementById("woordelijk2");
+    const el3 = document.getElementById("woordelijk3");
+
+    const h24 = hour;
+    const m   = minute;
+
+    if (!showLine1) el1.textContent = "";
+    if (!showLine2) { el2.textContent = ""; el3.textContent = ""; }
+
+    // speciale gevallen 00:00 / 24:00 en 12:00
+    if (h24 === 0 && m === 0){
+        if (showLine1) el1.textContent = "Het is 12 uur ’s nachts.";
+        if (showLine2){
+            el2.textContent = "Het is twaalf uur ’s nachts.";
+            el3.textContent = "Het is middernacht.";
+        }
+        return;
+    }
+    if (h24 === 12 && m === 0){
+        if (showLine1) el1.textContent = "Het is 12 uur ’s middags.";
+        if (showLine2){
+            el2.textContent = "Het is twaalf uur ’s middags.";
+            el3.textContent = "Het is middag.";
+        }
+        return;
+    }
+
+    const period = getPeriod(h24,m);
+
+    // klok in 12-uursvorm
+    let baseHour = h24 % 12;
+    if (baseHour === 0) baseHour = 12;
+    let nextHour = baseHour === 12 ? 1 : baseHour + 1;
+
+    // Regel 1: cijfers
+    let line1;
+    if (m === 0){
+        line1 = baseHour + " uur " + period;
+    } else if (m === 30){
+        line1 = "half " + nextHour + " " + period;
+    } else if (m < 30){
+        line1 = m + " over " + baseHour + " " + period;
+    } else {
+        const minsTo = 60 - m;
+        line1 = minsTo + " voor " + nextHour + " " + period;
+    }
+    if (showLine1){
+        el1.textContent = "Het is " + line1 + ".";
+    }
+
+    // Regel 2: voluit geschreven
+    let line2;
+    if (m === 0){
+        line2 = hourToWords(baseHour) + " uur " + period;
+    } else if (m === 30){
+        line2 = "half " + hourToWords(nextHour) + " " + period;
+    } else if (m < 30){
+        line2 = numberToWords(m) + " over " + hourToWords(baseHour) + " " + period;
+    } else {
+        const minsTo = 60 - m;
+        line2 = numberToWords(minsTo) + " voor " + hourToWords(nextHour) + " " + period;
+    }
+    if (showLine2){
+        el2.textContent = "Het is " + line2 + ".";
+        el3.textContent = "";
+    }
+}
+
+// info onder demoklok
+function updateMinusInfo(){
+    const el = document.getElementById("minus-info");
+    if (!showMinus || minute <= 30){
+        el.textContent = "";
+        return;
+    }
+    const m = minute;
+    const rest = 60 - m;
+    el.textContent = "60 − " + m + " = " + rest;
+}
+
+// ====== TEKENEN VAN EEN KLOK =================================================
+function drawClock(ctx, showLabels){
+    const w = ctx.canvas.width;
+    const h = ctx.canvas.height;
+    const CX = w / 2;
+    const CY = h / 2;
+
+    const margin = 90;
+    const R      = Math.min(w, h) / 2 - margin;
+
+    const R_NUM  = R * 0.80;
+    const R_LAB  = R + 40;
+
+    ctx.clearRect(0,0,w,h);
+    ctx.save();
+    ctx.translate(CX, CY);
+
+    // achtergrond
+    if (showLabels){
+        ctx.beginPath();
+        ctx.fillStyle = "#d0d0d0";
+        ctx.moveTo(0,0);
+        ctx.arc(0,0,R,Math.PI/2,Math.PI*3/2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.fillStyle = "#ffffff";
+        ctx.moveTo(0,0);
+        ctx.arc(0,0,R,Math.PI*3/2,Math.PI/2);
+        ctx.fill();
+    } else {
+        ctx.beginPath();
+        ctx.arc(0,0,R,0,Math.PI*2);
+        ctx.lineWidth = 3;
+        ctx.stroke();
+    }
+
+    // Kleursegmenten voor minuten
+    if (showLabels && showColors && minute > 0 && minute < 60){
+        const start = -Math.PI/2;
+        const full  = 2*Math.PI;
+        const mid   = start + (minute/60)*full;
+        const end   = start + full;
+
+        if (minute <= 30){
+            // 1–30 min: voorbije minuten groen
+            ctx.beginPath();
+            ctx.moveTo(0,0);
+            ctx.arc(0,0,R,start,mid,false);
+            ctx.closePath();
+            ctx.fillStyle = "rgba(0,180,0,0.25)";
+            ctx.fill();
+        } else {
+            // 31–59 min: voorbije minuten rood, resterende groen
+            ctx.beginPath();
+            ctx.moveTo(0,0);
+            ctx.arc(0,0,R,start,mid,false);
+            ctx.closePath();
+            ctx.fillStyle = "rgba(255,0,0,0.25)";
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(0,0);
+            ctx.arc(0,0,R,mid,end,false);
+            ctx.closePath();
+            ctx.fillStyle = "rgba(0,180,0,0.25)";
+            ctx.fill();
+        }
+    }
+
+    // streepjes
+    for (let i = 0; i < 60; i++){
+        const ang = i * Math.PI / 30;
+        ctx.save();
+        ctx.rotate(ang);
+        ctx.beginPath();
+        if (i % 5 === 0){
+            ctx.lineWidth = 3;
+            ctx.moveTo(0,-R);
+            ctx.lineTo(0,-R + R*0.15);
+        } else {
+            ctx.lineWidth = 1;
+            ctx.moveTo(0,-R);
+            ctx.lineTo(0,-R + R*0.07);
+        }
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // cijfers
+    ctx.fillStyle = "black";
+    ctx.font = (R*0.14) + "px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const nums = [12,1,2,3,4,5,6,7,8,9,10,11];
+    nums.forEach((n,i)=>{
+        const ang = i * 30;
+        const [x,y] = pos(ang, R_NUM);
+        ctx.fillText(n, x, y);
+    });
+
+    if (showLabels){
+        ctx.font = (R*0.12) + "px Arial";
+        const labels = [
+            ["5 over",30], ["10 over",60], ["kwart over",90],
+            ["20 over",120],["25 over",150],["half",180],
+            ["25 voor",210],["20 voor",240],["kwart voor",270],
+            ["10 voor",300],["5 voor",330],["uur",0]
+        ];
+        labels.forEach(([t,a])=>{
+            let [x,y] = pos(a,R_LAB);
+            if (a === 0)   y -= 5;
+            if (a === 180) y += 5;
+            if (t === "kwart voor") x -= 12;
+            if (t === "kwart over") x += 12;
+            ctx.fillText(t, x, y);
+        });
+
+        ctx.font = (R*0.18) + "px Arial";
+        ctx.fillText("VOOR", -R*0.4, 0);
+        ctx.fillText("OVER",  R*0.4, 0);
+    }
+
+    // minutenwijzer
+    ctx.save();
+    ctx.rotate(minute * Math.PI / 30);
+    ctx.beginPath();
+    ctx.lineWidth = R*0.02;
+    ctx.moveTo(0,0);
+    ctx.lineTo(0,-R*0.78);
+    ctx.stroke();
+    ctx.restore();
+
+    // uurwijzer
+    ctx.save();
+    ctx.rotate(((hour % 12) + minute/60) * Math.PI / 6);
+    ctx.beginPath();
+    ctx.lineWidth = R*0.025;
+    ctx.moveTo(0,0);
+    ctx.lineTo(0,-R*0.55);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(0,0,R*0.03,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.restore();
+}
+
+// ====== ALLES TEKENEN ========================================================
+function drawAll(){
+    drawClock(uitleg.getContext("2d"), true);
+    drawClock(norm.getContext("2d"),  false);
+}
+
+// ====== DRAG-FUNCTIONALITEIT =================================================
+/*
+   Muis: je kunt zoals vroeger in de binnenste of buitenste helft klikken.
+   Aanraakscherm: alleen een aanraking dicht bij een wijzer start het
+   verdraaien. Een veeg op een lege plaats van de klok blijft daardoor een
+   gewone pagina-scroll. Zo kun je op de smartphone alle onderdelen bereiken.
+*/
+function addDrag(canvas){
+    let mouseHand = null;
+    let touchHand = null;
+    let touchId = null;
+    let latestPoint = null;
+    let animationFrame = 0;
+
+    function canvasPoint(clientX, clientY){
+        const rect = canvas.getBoundingClientRect();
+        return {
+            x: (clientX - rect.left) * canvas.width / rect.width,
+            y: (clientY - rect.top)  * canvas.height / rect.height
+        };
+    }
+
+    function clockGeometry(){
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+        const margin = 90;
+        const R = Math.min(canvas.width, canvas.height) / 2 - margin;
+        return {cx, cy, R};
+    }
+
+    function distanceToSegment(px, py, x1, y1, x2, y2){
+        const vx = x2 - x1;
+        const vy = y2 - y1;
+        const wx = px - x1;
+        const wy = py - y1;
+        const length2 = vx * vx + vy * vy;
+        const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, (wx * vx + wy * vy) / length2));
+        const dx = px - (x1 + t * vx);
+        const dy = py - (y1 + t * vy);
+        return Math.hypot(dx, dy);
+    }
+
+    function handForTouch(point){
+        const {cx, cy, R} = clockGeometry();
+        const minuteAngle = minute * Math.PI / 30 - Math.PI / 2;
+        const hourAngle = ((hour % 12) + minute / 60) * Math.PI / 6 - Math.PI / 2;
+
+        const minuteX = cx + Math.cos(minuteAngle) * R * 0.78;
+        const minuteY = cy + Math.sin(minuteAngle) * R * 0.78;
+        const hourX = cx + Math.cos(hourAngle) * R * 0.55;
+        const hourY = cy + Math.sin(hourAngle) * R * 0.55;
+
+        const minuteDistance = distanceToSegment(point.x, point.y, cx, cy, minuteX, minuteY);
+        const hourDistance = distanceToSegment(point.x, point.y, cx, cy, hourX, hourY);
+        const tolerance = 36;
+
+        if (minuteDistance > tolerance && hourDistance > tolerance) return null;
+        return minuteDistance <= hourDistance ? "minute" : "hour";
+    }
+
+    function mouseSelection(point){
+        const {cx, cy, R} = clockGeometry();
+        return Math.hypot(point.x - cx, point.y - cy) > R * 0.5 ? "minute" : "hour";
+    }
+
+    function applyPoint(){
+        animationFrame = 0;
+        if (!latestPoint) return;
+
+        const activeHand = touchHand || mouseHand;
+        if (!activeHand) return;
+
+        const {cx, cy} = clockGeometry();
+        const x = latestPoint.x - cx;
+        const y = latestPoint.y - cy;
+        const angle = (Math.atan2(y, x) * 180 / Math.PI + 450) % 360;
+        let changed = false;
+
+        if (activeHand === "minute"){
+            const newMinute = Math.round(angle / 6) % 60;
+            if (newMinute !== minute){
+                minute = newMinute;
+                changed = true;
+            }
+        } else {
+            const newHour = Math.floor(angle / 30) % 12;
+            if (newHour !== hour){
+                hour = newHour;
+                changed = true;
+            }
+        }
+
+        if (changed){
+            drawAll();
+            updateDigital();
+        }
+    }
+
+    function queuePoint(point){
+        latestPoint = point;
+        if (!animationFrame){
+            animationFrame = requestAnimationFrame(applyPoint);
+        }
+    }
+
+    canvas.addEventListener("mousedown", function(e){
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const point = canvasPoint(e.clientX, e.clientY);
+        mouseHand = mouseSelection(point);
+        queuePoint(point);
+
+        function move(ev){
+            ev.preventDefault();
+            queuePoint(canvasPoint(ev.clientX, ev.clientY));
+        }
+
+        function up(){
+            window.removeEventListener("mousemove", move);
+            window.removeEventListener("mouseup", up);
+            mouseHand = null;
+            latestPoint = null;
+        }
+
+        window.addEventListener("mousemove", move);
+        window.addEventListener("mouseup", up);
+    });
+
+    canvas.addEventListener("touchstart", function(e){
+        if (e.touches.length !== 1) return;
+        const touch = e.touches[0];
+        const point = canvasPoint(touch.clientX, touch.clientY);
+        const selected = handForTouch(point);
+
+        /* Geen wijzer geraakt: niets onderscheppen, zodat de gebruiker
+           gewoon naar de volgende klok of de digitale tekst kan scrollen. */
+        if (!selected) return;
+
+        e.preventDefault();
+        touchHand = selected;
+        touchId = touch.identifier;
+        queuePoint(point);
+    }, {passive: false});
+
+    canvas.addEventListener("touchmove", function(e){
+        if (!touchHand || touchId === null) return;
+        const touch = Array.from(e.touches).find(t => t.identifier === touchId);
+        if (!touch) return;
+        e.preventDefault();
+        queuePoint(canvasPoint(touch.clientX, touch.clientY));
+    }, {passive: false});
+
+    function endTouch(e){
+        if (!touchHand) return;
+        const stillActive = Array.from(e.touches || []).some(t => t.identifier === touchId);
+        if (stillActive) return;
+        touchHand = null;
+        touchId = null;
+        latestPoint = null;
+    }
+
+    canvas.addEventListener("touchend", endTouch, {passive: true});
+    canvas.addEventListener("touchcancel", endTouch, {passive: true});
+}
+addDrag(uitleg);
+addDrag(norm);
+
+drawAll();
+updateDigital();
+updateMinusInfo();
+</script>
+</body>
+</html>
